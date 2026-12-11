@@ -20,6 +20,7 @@ import PaymentFailed from "@/pages/main/PaymentFailed";
 import ProductDetails from "@/pages/main/product-details/ProductDetails";
 import ProductListMain from "@/pages/main/product-list/ProductListMain";
 import SearchResults from "@/pages/main/SearchResults";
+import TrackOrder from "@/pages/main/TrackOrder";
 import { createBrowserRouter } from "react-router";
 import ProtectedRoute from "./ProtectedRoute";
 import PublicOnlyRoute from "./PublicOnlyRoute";
@@ -30,6 +31,8 @@ export const router = createBrowserRouter([
     Component: MainLayout,
     errorElement: <Error />,
     children: [
+      { path: "track-order", Component: TrackOrder },
+      { path: "track-order/:orderId", Component: TrackOrder },
       {
         index: true,
         Component: Home,

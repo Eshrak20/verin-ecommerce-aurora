@@ -5,7 +5,7 @@ import { useGetMyProfileQuery, useGetWishlistCountQuery, useLogoutMutation } fro
 import { useGetCartQuery } from "@/redux/api/cart.api";
 import { logout } from "@/redux/slices/auth.slice";
 import type { RootState } from "@/redux/store";
-import { Heart, LogOut, Menu, PackageCheck, Settings, ShoppingBag, User, X } from "lucide-react";
+import { Heart, LogOut, Menu, PackageCheck, Settings, ShoppingBag, Truck, User, X } from "lucide-react";
 import {
   useEffect,
   useRef,
@@ -166,6 +166,14 @@ const NavbarMain = ({
 
             {/* Action Buttons */}
             <div className="flex shrink-0 items-center gap-2.25 sm:gap-2 md:gap-2.5 lg:gap-4">
+              <Link
+                to="/track-order"
+                aria-label="Track your order"
+                title="Track your order"
+                className="hidden size-9 items-center justify-center gap-1.5 rounded-full border border-button-primary bg-button-primary text-button-primary-foreground shadow-sm transition-colors hover:border-primary hover:bg-primary md:flex lg:w-auto lg:px-2.5">
+                <Truck aria-hidden="true" className="size-4" strokeWidth={1.8} />
+                <span className="hidden whitespace-nowrap text-xs font-medium lg:inline">Track your order</span>
+              </Link>
               {isAuthenticated && (
                 <>
                   <Link
@@ -296,13 +304,24 @@ const NavbarMain = ({
           </div>
 
           {/* Mobile Search Bar */}
-          <NavSearchbar
-            searchTerm={searchTerm}
-            handleSearch={handleSearch}
-            handleInputChange={handleInputChange}
-            clearSearch={clearSearch}
-            mobileOnly
-          />
+          <div className="flex items-start gap-2 md:hidden">
+            <div className="min-w-0 flex-1">
+              <NavSearchbar
+                searchTerm={searchTerm}
+                handleSearch={handleSearch}
+                handleInputChange={handleInputChange}
+                clearSearch={clearSearch}
+                mobileOnly
+              />
+            </div>
+            <Link
+              to="/track-order"
+              aria-label="Track your order"
+              className="mt-0.5 flex h-10.5 shrink-0 items-center gap-1 rounded-full border border-button-primary bg-button-primary px-2.5 text-xs font-medium text-button-primary-foreground transition-colors hover:border-primary hover:bg-primary">
+              <Truck aria-hidden="true" className="size-4" strokeWidth={1.8} />
+              Track order
+            </Link>
+          </div>
         </div>
       </div>
       <LoginPromptModal

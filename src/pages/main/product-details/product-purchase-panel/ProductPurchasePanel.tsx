@@ -1,16 +1,12 @@
 import AddToCardBuyNowAction from "@/components/actions/AddToCardBuyNowAction";
 import { Button } from "@/components/ui/button";
+import { useWishlist } from "@/hooks/useWishlist";
 import { getApiErrorMessage } from "@/lib/getApiErrorMessage";
 import { formatPrice } from "@/lib/utils";
-import { useAddProductWishlistMutation } from "@/redux/api";
-import type { RootState } from "@/redux/store";
 import type { ProductDetailVariant, ProductDetails } from "@/types";
 import { Heart, Minus, Plus } from "lucide-react";
 import { useState } from "react";
-import { useSelector } from "react-redux";
-import { useLocation, useNavigate } from "react-router";
 import { toast } from "sonner";
-import Swal from "sweetalert2";
 import ProductDetailsInfo from "./ProductDetailsInfo";
 import ProductDetailsVariantDet from "./ProductDetailsVariantDet";
 import ProductVariantSelector from "./ProductVariantSelector";
@@ -26,13 +22,11 @@ const ProductPurchasePanel = ({
   selectedVariant,
   onVariantChange,
 }: ProductPurchasePanelProps) => {
-  const { isAuthenticated } = useSelector((state: RootState) => state.auth);
-
-  const navigate = useNavigate();
-  const location = useLocation();
-
-  const [addProductWishlist, { isLoading: isAddingToWishlist }] =
-    useAddProductWishlistMutation();
+  const {
+    toggleWishlist,
+    isWishlisted,
+    isLoading: isWishlistLoading,
+  } = useWishlist({ loadProducts: true });
 
   const [quantity, setQuantity] = useState(
     selectedVariant?.minimum_sale_quantity ?? 1
@@ -50,46 +44,9 @@ const ProductPurchasePanel = ({
   const minimumQuantity = variant?.minimum_sale_quantity ?? 1;
 
   const handleAddToWishlist = async () => {
-    if (!isAuthenticated) {
-      const result = await Swal.fire({
-        icon: "question",
-        title: "Login Required",
-        text: "You have to login to add the product to your wishlist.",
-        showCancelButton: true,
-        confirmButtonText: "Login",
-        cancelButtonText: "Later",
-        reverseButtons: true,
-        focusCancel: true,
-        buttonsStyling: false,
-        customClass: {
-          confirmButton:
-            "bg-primary text-primary-foreground hover:bg-primary/90 px-5 py-2.5 rounded-md font-medium",
-          cancelButton:
-            "bg-secondary text-secondary-foreground hover:bg-secondary/80 px-5 py-2.5 rounded-md font-medium ml-2",
-        },
-        didOpen: () => {
-          const icon = Swal.getIcon();
-          if (icon) {
-            icon.style.color = "var(--primary)";
-            icon.style.borderColor = "var(--primary)";
-          }
-        },
-      });
-
-      if (result.isConfirmed) {
-        navigate("/login", {
-          state: {
-            from: `${location.pathname}${location.search}`,
-          },
-        });
-      }
-
-      return;
-    }
-
     try {
-      const response = await addProductWishlist(product.slug).unwrap();
-      toast.success(response.message);
+      const response = await toggleWishlist(product);
+      toast.success(response?.message || "Wishlist updated");
     } catch (error) {
       toast.error(getApiErrorMessage(error));
     }
@@ -239,8 +196,8 @@ const ProductPurchasePanel = ({
           <div className="flex w-full min-w-0 gap-2 sm:flex-1">
             {/* Add to Cart & Buy Now 50/50 Action Component */}
             <AddToCardBuyNowAction
-              variantId={variant?.id}
-              variantSku={variant?.sku}
+              variant={variant}
+              slug={product.slug}
               quantity={quantity}
               productName={product.name}
               disabled={!variant || availableStock <= 0}
@@ -250,12 +207,14 @@ const ProductPurchasePanel = ({
               type="button"
               variant="outline"
               onClick={handleAddToWishlist}
-              disabled={isAddingToWishlist}
-              aria-label="Add to wishlist"
-              title="Add to wishlist"
+              disabled={isWishlistLoading}
+              aria-label={isWishlisted(product.id) ? "Remove from wishlist" : "Add to wishlist"}
+              title={isWishlisted(product.id) ? "Remove from wishlist" : "Add to wishlist"}
               className="h-12 w-12 shrink-0 rounded-lg border-white/40 bg-background/15 shadow-sm backdrop-blur-xl hover:bg-background/30"
             >
-              <Heart className="size-6" />
+              <Heart
+                className={`size-6 ${isWishlisted(product.id) ? "fill-current text-primary" : ""}`}
+              />
             </Button>
           </div>
         </div>

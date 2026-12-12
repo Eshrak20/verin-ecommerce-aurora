@@ -6,15 +6,27 @@ export interface ShippingAddress {
   district: string;
 }
 
-export interface CreateOrderRequest {
+interface OrderCustomerFields {
   customer_name: string;
   customer_email?: string;
   customer_phone: string;
   shipping_address: ShippingAddress;
   delivery_area: "inside_dhaka" | "outside_dhaka";
-  payment_method: "cod" | "sslcommerz" | string;
+  payment_method: "cod" | "sslcommerz" | "manual";
+  payment_provider?: string;
+  transaction_id?: string;
   customer_note?: string;
-  cart_item_ids: number[];
+}
+
+export type CreateOrderRequest = OrderCustomerFields & (
+  | { items: { variant_id: number; quantity: number }[]; cart_item_ids?: never; coupon_code?: never }
+  | { cart_item_ids: number[]; items?: never; coupon_code?: string }
+);
+
+export interface CheckoutPaymentMethods {
+  cod: { enabled: boolean };
+  sslcommerz: { enabled: boolean };
+  manual: { enabled: boolean; providers: Record<string, string> };
 }
 
 export interface OrderCustomer {

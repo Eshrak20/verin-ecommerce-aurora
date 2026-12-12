@@ -5,7 +5,7 @@ interface OrderSummaryProps {
   subtotal: number;
   totalItemsCount: number;
   shippingFee: number;
-  onApplyVoucher?: (code: string) => void;
+  isEstimate?: boolean;
   onActionClick: () => void;
   actionButtonText: string;
   isActionDisabled?: boolean;
@@ -15,19 +15,11 @@ export const OrderSummary: React.FC<OrderSummaryProps> = ({
   subtotal,
   totalItemsCount,
   shippingFee,
-  // onApplyVoucher,
+  isEstimate = false,
   onActionClick,
   actionButtonText,
   isActionDisabled = false,
 }) => {
-  // const [voucherCode, setVoucherCode] = useState("");
-
-  // const handleApply = () => {
-  //   if (onApplyVoucher && voucherCode.trim()) {
-  //     onApplyVoucher(voucherCode.trim());
-  //   }
-  // };
-
   const actualShippingFee = subtotal > 0 ? shippingFee : 0;
   
   const isFreeDelivery = subtotal > 0 && actualShippingFee === 0;
@@ -59,26 +51,8 @@ export const OrderSummary: React.FC<OrderSummaryProps> = ({
         </div>
       </div>
 
-      {/* Voucher Input */}
-      {/* <div className="flex gap-2 pt-1">
-        <input
-          type="text"
-          placeholder="Enter Voucher Code"
-          value={voucherCode}
-          onChange={(e) => setVoucherCode(e.target.value)}
-          className="min-w-0 flex-1 rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-        />
-        <button
-          type="button"
-          onClick={handleApply}
-          className="rounded-lg bg-button-primary px-4 py-2 text-xs font-semibold text-button-primary-foreground transition-colors hover:bg-button-primary/90"
-        >
-          APPLY
-        </button>
-      </div> */}
-
       <div className="border-t border-border/60 pt-3 flex justify-between font-bold text-foreground">
-        <span>Total</span>
+        <span>{isEstimate ? "Estimated total" : "Total"}</span>
         <span className="text-primary text-base sm:text-lg">৳{formatPrice(total)}</span>
       </div>
 

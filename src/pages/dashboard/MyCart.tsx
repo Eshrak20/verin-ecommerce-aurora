@@ -4,51 +4,36 @@ import BrandLoadingScreen from "@/components/shared/BrandLoadingScreen";
 import { getApiErrorMessage } from "@/lib/getApiErrorMessage";
 import { formatPrice, getStorageUrl } from "@/lib/utils";
 import {
-  cartApi,
   useClearCartMutation,
-  useGetCartQuery,
   useRemoveCartItemMutation,
   useUpdateCartItemMutation,
 } from "@/redux/api/cart.api";
-import { useAppDispatch } from "@/redux/hooks";
+import { useCart, useCartProducts } from "@/hooks/useCart";
+import { describeGuestItem, selectedShipping, updateGuestCart, validateQuantity } from "@/lib/guestCart";
+import { synchronizeGuestCart } from "@/redux/cartSync";
+import { store } from "@/redux/store";
 import type { CartItem } from "@/types/cart.types";
 import { Minus, Plus, ShoppingCart, Trash2 } from "lucide-react";
-import React, { useMemo, useState } from "react";
-import { useLocation, useNavigate } from "react-router";
+import React, { useRef, useState } from "react";
+import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import Swal from "sweetalert2";
 
-const EMPTY_CART_ITEMS: CartItem[] = [];
-
 export const MyCart: React.FC = () => {
-  const dispatch = useAppDispatch();
   const navigate = useNavigate();
-  const location = useLocation();
-  const autoSelectSku: string | undefined = location.state?.autoSelectSku;
-
-  const { data: cartResponse, isLoading, isFetching, isError } = useGetCartQuery();
+  const { isAuthenticated, guestItems, cartData, query, count } = useCart();
+  const { products, isLoading } = useCartProducts(isAuthenticated ? [] : guestItems);
   const [removeCartItem, { isLoading: isRemovingItem }] = useRemoveCartItemMutation();
   const [clearCart, { isLoading: isClearingCart }] = useClearCartMutation();
-  const [updateCartItem] = useUpdateCartItemMutation();
-
-  const cartData = cartResponse?.data;
-  const cartItems = cartData?.items ?? EMPTY_CART_ITEMS;
-
-  // Selected item IDs state & auto-selection tracker
-  const [selectedItemIds, setSelectedItemIds] = useState<number[]>([]);
-  const [hasAppliedAutoSelect, setHasAppliedAutoSelect] = useState(false);
-
-  // Buy Now থেকে আসলে নতুন ডেটা আসার পর ওই sku-এর কার্ট আইটেমটি ডিফল্ট সিলেক্ট করবে
-  if (autoSelectSku && !isFetching && cartItems.length > 0 && !hasAppliedAutoSelect) {
-    const matchedItem = cartItems.find(
-      (item) => item.sku === autoSelectSku
-    );
-
-    if (matchedItem) {
-      setSelectedItemIds([matchedItem.id]);
-      setHasAppliedAutoSelect(true);
-    }
-  }
+  const [updateCartItem, { isLoading: isUpdating }] = useUpdateCartItemMutation();
+  const updating = useRef(false);
+  const [isSyncing, setIsSyncing] = useState(false);
+  const busy = isSyncing || isUpdating || isRemovingItem || isClearingCart || query.isFetching;
+  const cartItems = isAuthenticated ? cartData?.items ?? [] :
+    guestItems.map((item) => describeGuestItem(item, products?.get(item.slug)));
+  const [selection, setSelectedItemIds] = useState<number[]>([]);
+  const selectedItems = cartItems.filter((item) => selection.includes(item.id));
+  const selectedItemIds = selectedItems.map((item) => item.id);
 
   const handleToggleSelectAll = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.checked) {
@@ -66,63 +51,28 @@ export const MyCart: React.FC = () => {
 
   const isAllSelected = cartItems.length > 0 && selectedItemIds.length === cartItems.length;
 
-  // Calculate selected subtotal, quantity, and total delivery charges
-  const { selectedSubtotal, selectedTotalQuantity, selectedShippingFee } = useMemo(() => {
-    let subtotal = 0;
-    let totalQty = 0;
-    let shipping = 0;
+  const selectedSubtotal = selectedItems.reduce((total, item) => total + item.subtotal, 0);
+  const selectedTotalQuantity = selectedItems.reduce((total, item) => total + item.quantity, 0);
+  const selectedShippingFee = isAllSelected && cartData
+    ? cartData.delivery_charge.inside_dhaka : selectedShipping(selectedItems, "inside_dhaka");
 
-    cartItems.forEach((item) => {
-      if (selectedItemIds.includes(item.id)) {
-        subtotal += item.subtotal;
-        totalQty += item.quantity;
-
-        const itemShipping =
-          item.delivery_charge?.inside_dhaka ??
-          cartData?.delivery_charge?.inside_dhaka ??
-          0;
-
-        shipping += itemShipping;
-      }
-    });
-
-    return {
-      selectedSubtotal: subtotal,
-      selectedTotalQuantity: totalQty,
-      selectedShippingFee: shipping,
-    };
-  }, [cartItems, selectedItemIds, cartData]);
-
-  const handleQuantityChange = async (item: CartItem, newQuantity: number) => {
-    if (newQuantity < 1) return;
-
-    const diffQuantity = newQuantity - item.quantity;
-    const pricePerUnit = item.subtotal / item.quantity;
-    const diffSubtotal = pricePerUnit * diffQuantity;
-
-    dispatch(
-      cartApi.util.updateQueryData("getCart", undefined, (draft) => {
-        if (!draft?.data) return;
-
-        draft.data.total_quantity += diffQuantity;
-        draft.data.subtotal += diffSubtotal;
-
-        const targetItem = draft.data.items.find((i) => i.id === item.id);
-        if (targetItem) {
-          targetItem.quantity = newQuantity;
-          targetItem.subtotal += diffSubtotal;
-        }
-      })
-    );
-
+  const changeQuantity = async (item: CartItem, direction: number) => {
+    if (updating.current || busy) return;
+    updating.current = true;
     try {
-      await updateCartItem({
-        cartItemId: item.id,
-        quantity: newQuantity,
-      }).unwrap();
+      if (isAuthenticated) {
+        await updateCartItem({ cartItemId: item.id, quantity: item.quantity + direction }).unwrap();
+      } else {
+        const variant = products?.get(item.product?.slug ?? "")?.variants.find((entry) => entry.id === item.id);
+        const quantity = item.quantity + direction * (variant?.sale_quantity_increment ?? 1);
+        validateQuantity(variant, quantity);
+        updateGuestCart((items) => items.map((entry) =>
+          entry.variant_id === item.id ? { ...entry, quantity } : entry));
+      }
     } catch (error) {
-      dispatch(cartApi.util.invalidateTags(["Cart"]));
       toast.error(getApiErrorMessage(error));
+    } finally {
+      updating.current = false;
     }
   };
 
@@ -150,9 +100,10 @@ export const MyCart: React.FC = () => {
     }).then(async (result) => {
       if (result.isConfirmed) {
         try {
-          const response = await removeCartItem(item.id).unwrap();
+          const response = isAuthenticated ? await removeCartItem(item.id).unwrap() : undefined;
+          if (!isAuthenticated) updateGuestCart((items) => items.filter((entry) => entry.variant_id !== item.id));
           setSelectedItemIds((prev) => prev.filter((id) => id !== item.id));
-          toast.success(response.message || "Item removed from cart successfully.");
+          toast.success(response?.message || "Item removed from cart successfully.");
         } catch (error) {
           toast.error(getApiErrorMessage(error));
         }
@@ -183,9 +134,10 @@ export const MyCart: React.FC = () => {
     }).then(async (result) => {
       if (result.isConfirmed) {
         try {
-          const response = await clearCart().unwrap();
+          const response = isAuthenticated ? await clearCart().unwrap() : undefined;
+          if (!isAuthenticated) updateGuestCart(() => []);
           setSelectedItemIds([]);
-          toast.success(response.message || "Cart cleared successfully.");
+          toast.success(response?.message || "Cart cleared successfully.");
         } catch (error) {
           toast.error(getApiErrorMessage(error));
         }
@@ -198,14 +150,14 @@ export const MyCart: React.FC = () => {
       toast.error("Please select at least one item to proceed to checkout.");
       return;
     }
-    navigate("/checkout", { state: { selectedItemIds } });
+    navigate("/checkout", { state: { source: isAuthenticated ? "account-cart" : "guest-cart", selectedItemIds } });
   };
 
-  if (isLoading) {
+  if (isLoading || (isAuthenticated && query.isLoading)) {
     return <BrandLoadingScreen />;
   }
 
-  if (isError) {
+  if (isAuthenticated && query.isError) {
     return (
       <div className="rounded-lg border border-destructive/20 bg-destructive/5 p-8 text-center text-sm text-destructive">
         Unable to load your cart items. Please try again.
@@ -219,14 +171,14 @@ export const MyCart: React.FC = () => {
         <h1 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl">
           My Cart
         </h1>
-        {cartData && cartData.items_count > 0 && (
+        {cartItems.length > 0 && (
           <div className="flex items-center gap-3">
             <p className="text-xs text-muted-foreground sm:text-sm">
-              Total Items: <span className="font-semibold text-foreground">{cartData.items_count}</span> ({cartData.total_quantity} qty)
+              Total Items: <span className="font-semibold text-foreground">{cartItems.length}</span> ({count} qty)
             </p>
             <button
               type="button"
-              disabled={isClearingCart}
+              disabled={busy}
               onClick={handleClearCart}
               className="flex items-center gap-1.5 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-1.5 text-xs font-semibold text-destructive transition-colors hover:bg-destructive/20 disabled:opacity-50"
             >
@@ -236,6 +188,20 @@ export const MyCart: React.FC = () => {
           </div>
         )}
       </div>
+
+      {isAuthenticated && guestItems.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card p-3 text-sm">
+          <p>Some items from your guest cart are waiting to be added.</p>
+          <button type="button" disabled={busy} className="font-semibold text-primary disabled:opacity-50"
+            onClick={async () => {
+              setIsSyncing(true);
+              await synchronizeGuestCart(store.dispatch, store.getState);
+              setIsSyncing(false);
+            }}>
+            {isSyncing ? "Syncing…" : "Sync guest cart"}
+          </button>
+        </div>
+      )}
 
       {cartItems.length === 0 ? (
         <div className="flex min-h-64 flex-col items-center justify-center rounded-lg border border-dashed border-border bg-card p-8 text-center">
@@ -334,7 +300,7 @@ export const MyCart: React.FC = () => {
                       </div>
                       <button
                         type="button"
-                        disabled={isRemovingItem}
+                        disabled={busy}
                         onClick={() => handleRemoveItem(item)}
                         aria-label={`Remove ${productName} from cart`}
                         className="flex size-7 items-center justify-center rounded-full bg-muted/60 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive cursor-pointer"
@@ -348,8 +314,8 @@ export const MyCart: React.FC = () => {
                     <div className="flex items-center rounded-lg border border-border bg-background shadow-2xs">
                       <button
                         type="button"
-                        disabled={item.quantity <= 1}
-                        onClick={() => handleQuantityChange(item, item.quantity - 1)}
+                        disabled={busy || item.quantity <= 1}
+                        onClick={() => changeQuantity(item, -1)}
                         className="flex size-7 items-center justify-center rounded-l-lg text-foreground transition-colors hover:bg-muted disabled:opacity-40 cursor-pointer"
                         aria-label="Decrease quantity"
                       >
@@ -362,7 +328,8 @@ export const MyCart: React.FC = () => {
 
                       <button
                         type="button"
-                        onClick={() => handleQuantityChange(item, item.quantity + 1)}
+                        disabled={busy}
+                        onClick={() => changeQuantity(item, 1)}
                         className="flex size-7 items-center justify-center rounded-r-lg text-foreground transition-colors hover:bg-muted disabled:opacity-40 cursor-pointer"
                         aria-label="Increase quantity"
                       >
@@ -383,7 +350,7 @@ export const MyCart: React.FC = () => {
               shippingFee={selectedShippingFee}
               onActionClick={handleProceedToCheckout}
               actionButtonText="PROCEED TO CHECKOUT"
-              isActionDisabled={selectedItemIds.length === 0}
+              isActionDisabled={busy || selectedItemIds.length === 0}
             />
           </div>
         </div>

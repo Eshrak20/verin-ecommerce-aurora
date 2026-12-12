@@ -33,6 +33,13 @@ export const router = createBrowserRouter([
     children: [
       { path: "track-order", Component: TrackOrder },
       { path: "track-order/:orderId", Component: TrackOrder },
+      { path: "cart", Component: MyCart },
+      { path: "dashboard/my-wishlist", Component: MyWishlist },
+      { path: "checkout", Component: Checkout },
+      { path: "payment/failed", Component: PaymentFailed },
+      { path: "payment/cancelled", Component: PaymentFailed },
+      { path: "payment/processing", Component: PaymentFailed },
+      { path: "payment/success", Component: PaymentFailed },
       {
         index: true,
         Component: Home,
@@ -107,18 +114,6 @@ export const router = createBrowserRouter([
     Component: ProtectedRoute,
     children: [
       {
-        children: [
-          {
-            path: "checkout",
-            Component: Checkout,
-          },
-          {
-            path: "/payment/failed",
-            Component: PaymentFailed
-          }
-        ],
-      },
-      {
         Component: DashboardLayout,
         children: [
           {
@@ -128,10 +123,6 @@ export const router = createBrowserRouter([
           {
             path: "dashboard/my-profile",
             Component: MyProfile,
-          },
-          {
-            path: "dashboard/my-wishlist",
-            Component: MyWishlist,
           },
           {
             path: "dashboard/my-cart",

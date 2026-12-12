@@ -1,9 +1,10 @@
 import LoginPromptModal from "@/components/modals/LoginPromptModal";
+import { useWishlist } from "@/hooks/useWishlist";
 import { removeAuthCookies } from "@/lib/authCookie";
 import { getApiErrorMessage } from "@/lib/getApiErrorMessage";
-import { useGetMyProfileQuery, useGetWishlistCountQuery, useLogoutMutation } from "@/redux/api";
-import { useGetCartQuery } from "@/redux/api/cart.api";
-import { logout } from "@/redux/slices/auth.slice";
+import { baseApi, useGetMyProfileQuery, useLogoutMutation } from "@/redux/api";
+import { useCart } from "@/hooks/useCart";
+import { logout, setCredentials } from "@/redux/slices/auth.slice";
 import type { RootState } from "@/redux/store";
 import { Heart, LogOut, Menu, PackageCheck, Settings, ShoppingBag, Truck, User, X } from "lucide-react";
 import {
@@ -40,26 +41,32 @@ const NavbarMain = ({
   const isAuthenticated = useSelector(
     (state: RootState) => state.auth.isAuthenticated,
   );
+  const authToken = useSelector((state: RootState) => state.auth.token);
+  const authUser = useSelector((state: RootState) => state.auth.user);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const [isLoginPromptOpen, setIsLoginPromptOpen] = useState(false);
 
-  // কার্ট আইটেমের মোট quantity ফেচ করার জন্য
-  const { data: cartResponse } = useGetCartQuery(undefined, {
-    skip: !isAuthenticated,
-  });
-  const cartItemCount = cartResponse?.data?.total_quantity ?? 0;
+  const { count: cartItemCount } = useCart();
 
-  // উইশলিস্টের মোট সংখ্যা ফেচ করার জন্য
-  const { data: wishlistCountResponse } = useGetWishlistCountQuery(undefined, {
-    skip: !isAuthenticated,
-  });
-  const wishlistCount = wishlistCountResponse?.data?.total_wishlist ?? 0;
+  const { wishlistCount } = useWishlist();
 
   // ইউজারের প্রোফাইল ডাটা (নাম ও ইমেল) ফেচ করার জন্য
   const { data: profileResponse } = useGetMyProfileQuery(undefined, {
     skip: !isAuthenticated,
   });
   const userData = profileResponse?.data?.user;
+
+  useEffect(() => {
+    if (authToken && userData && !authUser) {
+      dispatch(
+        setCredentials({
+          user: userData,
+          token: authToken,
+          tokenType: "Bearer",
+        }),
+      );
+    }
+  }, [authToken, authUser, dispatch, userData]);
 
   const [logoutMutation, { isLoading: isLoggingOut }] =
     useLogoutMutation();
@@ -75,6 +82,7 @@ const NavbarMain = ({
     } finally {
       removeAuthCookies();
       dispatch(logout());
+      dispatch(baseApi.util.resetApiState());
       navigate("/login", { replace: true });
     }
   };
@@ -174,9 +182,7 @@ const NavbarMain = ({
                 <Truck aria-hidden="true" className="size-4" strokeWidth={1.8} />
                 <span className="hidden whitespace-nowrap text-xs font-medium lg:inline">Track your order</span>
               </Link>
-              {isAuthenticated && (
-                <>
-                  <Link
+              <Link
                     to="/dashboard/my-wishlist"
                     className="group relative flex size-8.25 items-center justify-center rounded-full border border-button-primary bg-button-primary text-button-primary-foreground shadow-sm shadow-button-primary/10 transition-all hover:-translate-y-0.5 hover:border-primary hover:bg-primary hover:shadow-md sm:size-8.5 md:size-9"
                     aria-label="Wishlist">
@@ -192,7 +198,7 @@ const NavbarMain = ({
                   </Link>
 
                   <Link
-                    to="/dashboard/my-cart"
+                    to={isAuthenticated ? "/dashboard/my-cart" : "/cart"}
                     className="group relative flex size-8.25 items-center justify-center rounded-full border border-button-primary bg-button-primary text-button-primary-foreground shadow-sm shadow-button-primary/10 transition-all hover:-translate-y-0.5 hover:border-primary hover:bg-primary hover:shadow-md sm:size-8.5 md:size-9"
                     aria-label="Cart">
                     <ShoppingBag
@@ -205,8 +211,6 @@ const NavbarMain = ({
                       </span>
                     )}
                   </Link>
-                </>
-              )}
 
               <div className="relative" ref={profileMenuRef}>
                 {isAuthenticated ? (

@@ -1,3 +1,4 @@
+import { setAuthCookies } from "@/lib/authCookie";
 import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -123,6 +124,7 @@ const VerifyOtpForm = () => {
         sessionStorage.removeItem(expiryKey);
       }
 
+      setAuthCookies(response.data.token, "Bearer");
       dispatch(
         setCredentials({
           user: response.data.user,

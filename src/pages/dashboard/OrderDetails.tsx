@@ -209,6 +209,12 @@ export const OrderDetails: React.FC = () => {
                             <span>Subtotal</span>
                             <span className="font-semibold text-foreground">৳{formatPrice(order.pricing.subtotal)}</span>
                         </div>
+                        {order.pricing.discount_amount > 0 && (
+                            <div className="flex items-center justify-between text-muted-foreground">
+                                <span>Discount</span>
+                                <span className="font-semibold text-foreground">−৳{formatPrice(order.pricing.discount_amount)}</span>
+                            </div>
+                        )}
                         <div className="flex justify-between items-center text-muted-foreground">
                             <span>Shipping Charge</span>
                             {isFreeDelivery ? (

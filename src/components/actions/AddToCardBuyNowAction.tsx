@@ -1,60 +1,85 @@
 import { Button } from "@/components/ui/button";
 import { getApiErrorMessage } from "@/lib/getApiErrorMessage";
-import { useAddToCartMutation } from "@/redux/api/cart.api";
+import { cartApi, useAddToCartMutation } from "@/redux/api/cart.api";
 import { ShoppingBag, ShoppingCart } from "lucide-react";
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
+import { addGuestItem, isPositiveInteger, validateQuantity } from "@/lib/guestCart";
+import { waitForCartSync } from "@/redux/cartSync";
+import { store } from "@/redux/store";
+import { useAppSelector } from "@/redux/hooks";
+import type { ProductDetailVariant } from "@/types";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
 
 interface AddToCardBuyNowActionProps {
-  variantId: number | undefined;
-  variantSku?: string;
+  variant: ProductDetailVariant | undefined;
+  slug: string;
   quantity: number;
   productName: string;
   disabled?: boolean;
 }
 
 export const AddToCardBuyNowAction: React.FC<AddToCardBuyNowActionProps> = ({
-  variantId,
-  variantSku,
+  variant,
+  slug,
   quantity,
   productName,
   disabled = false,
 }) => {
   const navigate = useNavigate();
-  const [addToCart, { isLoading }] = useAddToCartMutation();
-  const [actionType, setActionType] = useState<"cart" | "buy" | null>(null);
+  const [addToCart] = useAddToCartMutation();
+  const [pendingAction, setPendingAction] = useState<"cart" | "buy" | null>(null);
+  const token = useAppSelector((state) => state.auth.token);
+  const adding = useRef(false);
+  const variantId = variant?.id;
 
   const handleAction = async (type: "cart" | "buy") => {
-    if (!variantId) {
-      toast.error("Please select a product variant.");
-      return;
-    }
-
-    setActionType(type);
+    if (!variantId || !isPositiveInteger(variantId) || adding.current) return;
 
     try {
-      const response = await addToCart({
-        variant_id: variantId,
-        quantity,
-      }).unwrap();
+      validateQuantity(variant, quantity);
+      const item = { variant_id: variantId, quantity, slug };
 
-      if (type === "buy") {
-        // Buy Now হলে কার্ট পেজে নিয়ে যাবে এবং autoSelectVariantId স্টেট পাস করবে
-        navigate("/dashboard/my-cart", {
-          state: { autoSelectSku: variantSku },
-        });
+      if (type === "buy" && !token) {
+        navigate("/checkout", { state: { source: "buy-now", item } });
+        return;
+      }
+
+      adding.current = true;
+      setPendingAction(type);
+      if (token) {
+        await waitForCartSync();
+        if (store.getState().auth.token !== token) return;
+        const response = await addToCart({ variant_id: variantId, quantity }).unwrap();
+        if (!response.success) throw new Error(response.message);
+        if (store.getState().auth.token !== token) return;
+
+        if (type === "buy") {
+          const cartItem = response.data.items.find((entry) =>
+            entry.variant?.id === variantId || entry.sku === variant?.sku,
+          );
+          if (!cartItem || !isPositiveInteger(cartItem.id)) {
+            throw new Error("The item was added, but checkout could not select it. Open your cart to continue.");
+          }
+          await store.dispatch(cartApi.util.upsertQueryData("getCart", undefined, response));
+          navigate("/checkout", { state: { source: "account-cart", selectedItemIds: [cartItem.id] } });
+          return;
+        }
+
+        toast.success(response.message);
       } else {
-        toast.success(response.message || "Item added to cart successfully.");
+        addGuestItem(item, variant);
+        toast.success("Item added to cart.");
       }
     } catch (error) {
       toast.error(getApiErrorMessage(error));
     } finally {
-      setActionType(null);
+      adding.current = false;
+      setPendingAction(null);
     }
   };
 
-  const isDisabled = disabled || isLoading || !variantId;
+  const isDisabled = disabled || pendingAction !== null || !variantId;
 
   return (
     <div className="flex min-w-0 flex-1 items-center gap-2">
@@ -72,7 +97,7 @@ export const AddToCardBuyNowAction: React.FC<AddToCardBuyNowActionProps> = ({
           aria-hidden="true"
         />
         <span className="truncate">
-          {isLoading && actionType === "cart" ? "Adding..." : "Add to Cart"}
+          {pendingAction === "cart" ? "Adding..." : "Add to Cart"}
         </span>
       </Button>
 
@@ -90,7 +115,7 @@ export const AddToCardBuyNowAction: React.FC<AddToCardBuyNowActionProps> = ({
           aria-hidden="true"
         />
         <span className="truncate">
-          {isLoading && actionType === "buy" ? "Processing..." : "Buy Now"}
+          {pendingAction === "buy" ? "Opening checkout..." : "Buy Now"}
         </span>
       </Button>
     </div>

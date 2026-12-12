@@ -1,5 +1,6 @@
 import type { CreateOrderRequest, OrderApiResponse } from "@/types";
 import type {
+  CheckoutPaymentMethods,
   CancelOrderRequest,
   CancelOrderResponse,
   OrdersApiResponse
@@ -8,13 +9,17 @@ import { baseApi } from "./base.api";
 
 export const orderApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
+    getCheckoutPaymentMethods: builder.query<{ data: CheckoutPaymentMethods }, void>({
+      query: () => "/checkout/payment-methods",
+    }),
+
     createOrder: builder.mutation<OrderApiResponse, CreateOrderRequest>({
       query: (body) => ({
-        url: `/orders`,
+        url: body.items ? "/checkout/guest" : "/orders",
         method: "POST",
         body,
       }),
-      invalidatesTags: ["Cart", "Orders"],
+      invalidatesTags: (result, _error, body) => result && body.cart_item_ids ? ["Cart", "Orders"] : [],
     }),
 
     getOrders: builder.query<OrdersApiResponse, { page?: number }>({
@@ -48,6 +53,7 @@ export const orderApi = baseApi.injectEndpoints({
 });
 
 export const { 
+  useGetCheckoutPaymentMethodsQuery,
   useCreateOrderMutation, 
   useGetOrdersQuery, 
   useGetOrderByIdQuery, 

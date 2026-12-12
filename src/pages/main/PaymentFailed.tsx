@@ -1,48 +1,49 @@
 import { Button } from "@/components/ui/button";
-import { AlertTriangle, ArrowLeft, RotateCcw } from "lucide-react";
+import { useAppSelector } from "@/redux/hooks";
+import { AlertTriangle, ArrowLeft, CheckCircle, Clock } from "lucide-react";
 import React from "react";
-import { Link, useNavigate, useSearchParams } from "react-router";
+import { Link, useLocation, useSearchParams } from "react-router";
 
 const REASON_MESSAGES: Record<string, string> = {
     payment_failed:
         "Your payment could not be completed. No charges were finalized, or your transaction was declined by the payment gateway.",
     cancelled:
-        "You cancelled the payment process before completion. You can try paying again from your orders.",
+        "The payment process was cancelled before completion.",
     invalid_session:
-        "The payment session expired or was invalid. Please retry your payment from your orders.",
+        "The payment session expired or was invalid.",
 };
 
 export const PaymentFailed: React.FC = () => {
-    const navigate = useNavigate();
+    const isAuthenticated = useAppSelector((state) => state.auth.isAuthenticated);
+    const { pathname } = useLocation();
+    const success = pathname === "/payment/success";
+    const processing = pathname === "/payment/processing";
+    const cancelled = pathname === "/payment/cancelled";
+    const Icon = success ? CheckCircle : processing ? Clock : AlertTriangle;
+    const title = success ? "Payment successful" : processing ? "Payment processing" :
+        cancelled ? "Payment cancelled" : "Payment failed";
     const [searchParams] = useSearchParams();
 
-    const reason = searchParams.get("reason") || "payment_failed";
+    const reason = searchParams.get("reason") || (cancelled ? "cancelled" : "payment_failed");
     const orderNumber =
         searchParams.get("order_number") ||
         sessionStorage.getItem("pending_payment_order_number");
 
-    const description =
-        REASON_MESSAGES[reason] ||
-        "Something went wrong while processing your payment. Please try again.";
-
-    const handleTryAgain = () => {
-        sessionStorage.removeItem("pending_payment_order_number");
-        if (orderNumber) {
-            navigate(`/dashboard/my-orders/${orderNumber}`);
-            return;
-        }
-        navigate("/dashboard/my-orders");
-    };
+    const description = success ? "The payment gateway confirmed your payment."
+        : processing ? "Your payment is awaiting verification. Keep your order reference."
+        : REASON_MESSAGES[reason] || "Your payment could not be completed.";
+    const ordersPath = orderNumber
+        ? `/dashboard/my-orders/${encodeURIComponent(orderNumber)}` : "/dashboard/my-orders";
 
     return (
         <main className="flex min-h-[75vh] items-center justify-center bg-background px-4 py-12">
             <section className="w-full max-w-lg rounded-2xl border border-border/80 bg-card p-6 text-center shadow-sm sm:p-8">
-                <div className="mx-auto mb-5 flex size-16 items-center justify-center rounded-full border border-destructive/25 bg-destructive/10 text-destructive">
-                    <AlertTriangle className="size-8" aria-hidden="true" />
+                <div className={`mx-auto mb-5 flex size-16 items-center justify-center rounded-full border ${success || processing ? "border-primary/25 bg-primary/10 text-primary" : "border-destructive/25 bg-destructive/10 text-destructive"}`}>
+                    <Icon className="size-8" aria-hidden="true" />
                 </div>
 
                 <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-                    Payment Failed
+                    {title}
                 </h1>
                 <p className="mt-2.5 text-sm leading-relaxed text-muted-foreground">
                     {description}
@@ -66,21 +67,22 @@ export const PaymentFailed: React.FC = () => {
                         <span>Back to Home</span>
                     </Button>
 
-                    <Button
-                        type="button"
-                        onClick={handleTryAgain}
-                        className="h-11 flex-1 cursor-pointer gap-2 rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-sm transition-all hover:bg-primary/90 sm:flex-initial"
-                    >
-                        <RotateCcw className="size-4" aria-hidden="true" />
-                        <span>Try Again</span>
-                    </Button>
+                    {isAuthenticated && (
+                        <Button
+                            render={<Link to={ordersPath} />}
+                            onClick={() => sessionStorage.removeItem("pending_payment_order_number")}
+                            className="h-11 flex-1 cursor-pointer rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground sm:flex-initial"
+                        >
+                            View order
+                        </Button>
+                    )}
                 </div>
 
-                <p className="mt-6 text-xs text-muted-foreground">
-                    If money was deducted from your account, please check your order status
-                    in <strong className="font-medium text-foreground">My Orders</strong>{" "}
-                    or contact support.
-                </p>
+                {!success && (
+                    <p className="mt-6 text-xs text-muted-foreground">
+                        If money was deducted from your account, use your order reference when contacting support.
+                    </p>
+                )}
             </section>
         </main>
     );

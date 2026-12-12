@@ -1,10 +1,7 @@
 import CommonPagination from "@/components/common/CommonPagination";
 import WishlistItem from "@/components/dashboard/WishlistItem";
 import { getApiErrorMessage } from "@/lib/getApiErrorMessage";
-import {
-  useGetProductWishlistQuery,
-  useRemoveProductWishlistMutation,
-} from "@/redux/api";
+import { useWishlist } from "@/hooks/useWishlist";
 import { useAppDispatch, useAppSelector } from "@/redux/hooks";
 import { setPage } from "@/redux/slices/pagination.slice";
 import type { WishlistProduct } from "@/types";
@@ -20,12 +17,14 @@ export const MyWishlist: React.FC = () => {
     (state) => state.pagination.pages.wishlist ?? 1,
   );
 
-  const { data, isLoading, isError } = useGetProductWishlistQuery({ page });
-  const [removeFromWishlist, { isLoading: isRemoving }] =
-    useRemoveProductWishlistMutation();
-
-  const products = data?.data?.products ?? [];
-  const pagination = data?.data?.pagination;
+  const {
+    wishlist: products,
+    wishlistCount,
+    removeFromWishlist,
+    isLoading,
+    isError,
+    pagination,
+  } = useWishlist({ page, loadProducts: true });
 
   const handleRemove = (product: WishlistProduct) => {
     Swal.fire({
@@ -50,8 +49,8 @@ export const MyWishlist: React.FC = () => {
     }).then(async (result) => {
       if (result.isConfirmed) {
         try {
-          const response = await removeFromWishlist(product.slug).unwrap();
-          toast.success(response.message || "Removed from wishlist");
+          const response = await removeFromWishlist(product);
+          toast.success(response?.message || "Removed from wishlist");
         } catch (error) {
           console.error("Failed to remove product from wishlist", error);
           toast.error(getApiErrorMessage(error));
@@ -78,7 +77,7 @@ export const MyWishlist: React.FC = () => {
           data-reveal
           className="text-xl font-bold tracking-tight text-foreground sm:text-2xl"
         >
-          My Wishlist ({data?.data.total_wishlist ?? 0})
+          My Wishlist ({wishlistCount})
         </h1>
       )}
 
@@ -120,7 +119,7 @@ export const MyWishlist: React.FC = () => {
                 product={product}
                 onRemove={() => handleRemove(product)}
                 onBuyNow={handleBuyNow}
-                isRemoving={isRemoving}
+                isRemoving={isLoading}
               />
             </div>
           ))}

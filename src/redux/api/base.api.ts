@@ -54,6 +54,8 @@ const isProtectedEndpoint = (url: string) =>
   url.startsWith("/orders") ||
   url.startsWith("/wishlist") ||
   url.includes("/wishlist") ||
+  url.startsWith("/notifications") ||
+  url.startsWith("/push-subscriptions") ||
   (url.includes("/reviews") && !url.endsWith("/reviews"));
 
 const isAuthPage = () =>
@@ -110,6 +112,7 @@ export const baseApi = createApi({
     "Profile",
     "Cart",
     "Orders",
+    "Notifications",
   ],
   endpoints: () => ({}),
 });

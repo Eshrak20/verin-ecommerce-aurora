@@ -7,4 +7,5 @@ export * from "./home.api"
 export * from "./order.api"
 export * from "./product.api"
 export * from "./settings.api"
+export * from "./notifications.api"
 

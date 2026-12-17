@@ -8,13 +8,17 @@ import { Link, useParams } from "react-router";
 export const OrderDetails: React.FC = () => {
     const { orderNumber } = useParams<{ orderNumber: string }>();
 
-    const { data: listData } = useGetOrdersQuery({ page: 1 });
+    const { data: listData, isLoading: isOrdersLoading } = useGetOrdersQuery({ page: 1 });
     const matchedOrder = listData?.data?.orders?.find((o) => o.order_number === orderNumber);
-    const orderId = matchedOrder ? matchedOrder.id : orderNumber;
+    // The detail endpoint accepts the numeric order id. Do not send an order
+    // number such as 7XR87Y8 to /orders/{id}; resolve it from the customer
+    // order list first. Numeric route values remain supported for old links.
+    const orderId = matchedOrder?.id ?? (orderNumber && /^\d+$/.test(orderNumber) ? orderNumber : undefined);
 
-    const { data, isLoading, isError } = useGetOrderByIdQuery(orderId as string, {
+    const { data, isLoading: isOrderLoading, isError } = useGetOrderByIdQuery(orderId ?? "", {
         skip: !orderId,
     });
+    const isLoading = isOrdersLoading || isOrderLoading;
 
     // const [cancelOrder] = useCancelOrderMutation();
 

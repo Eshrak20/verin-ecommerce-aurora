@@ -17,6 +17,7 @@ import { useDispatch, useSelector } from "react-redux";
 import { Link, useLocation, useNavigate } from "react-router";
 import Logo from "../../Logo";
 import NavSearchbar from "./NavSearchbar";
+import NotificationBell from "@/components/notifications/NotificationBell";
 
 interface NavbarMainProps {
   toggleMobileMenu: () => void;
@@ -169,6 +170,7 @@ const NavbarMain = ({
                 <Truck aria-hidden="true" className="size-4" strokeWidth={1.8} />
                 <span className="hidden whitespace-nowrap text-xs font-medium lg:inline">Track your order</span>
               </Link>
+              {isAuthenticated && <NotificationBell />}
               <Link
                     to="/dashboard/my-wishlist"
                     className="group relative flex size-8.25 items-center justify-center rounded-full border border-button-primary bg-button-primary text-button-primary-foreground shadow-sm shadow-button-primary/10 transition-all hover:-translate-y-0.5 hover:border-primary hover:bg-primary hover:shadow-md sm:size-8.5 md:size-9"

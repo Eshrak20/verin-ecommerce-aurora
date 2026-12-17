@@ -161,7 +161,7 @@ const Footer = () => {
                 </h3>
 
                 <ul className="space-y-2.5">
-                  {category.items.map((item: FooterItem) => (
+                  {(Array.isArray(category.items) ? category.items : []).map((item: FooterItem) => (
                     <li key={item.id}>
                       <Link
                         to={`/footer/${item.slug}`}

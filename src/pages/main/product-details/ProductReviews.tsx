@@ -54,7 +54,6 @@ const ProductReviews = ({
   const scrollIdleTimerRef = useRef<number | null>(null);
   const dragOffsetRef = useRef<number | null>(null);
   const reviews = data?.reviews ?? [];
-  console.log(reviews);
   
   const totalReviews = data?.pagination.total ?? reviews.length;
   const photoCount = reviews.filter((review) => review.files.length > 0).length;

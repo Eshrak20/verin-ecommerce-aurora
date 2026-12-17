@@ -93,6 +93,25 @@ export const baseApi = createApi({
   baseQuery: async (args, api, extraOptions) => {
     let result = await rawBaseQuery(args, api, extraOptions);
 
+    const requestUrl = getRequestDetails(args).url;
+    if (import.meta.env.DEV && requestUrl.startsWith("/notifications")) {
+      const resultData = result.data as { data?: { data?: unknown[] } | unknown[] } | undefined;
+      const records = Array.isArray(resultData?.data)
+        ? resultData.data
+        : Array.isArray(resultData?.data?.data)
+          ? resultData.data.data
+          : undefined;
+      const unreadCount = (result.data as { data?: { unread_count?: number } } | undefined)?.data?.unread_count;
+      console.info("[customer-notifications] request", {
+        url: requestUrl,
+        method: getRequestDetails(args).method,
+        status: result.error?.status ?? "success",
+        recordCount: records?.length,
+        unreadCount,
+        error: result.error?.data ?? result.error?.error,
+      });
+    }
+
     if (result.error?.status === 419) {
       showToast.error("Your session has expired. Please log in again.");
     }

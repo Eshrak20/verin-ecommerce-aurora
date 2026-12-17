@@ -13,13 +13,19 @@ export interface PushSubscriptionRequest {
   platform: "web";
 }
 
+export interface NotificationsQueryArg {
+  page?: number;
+  // Cache isolation only. This value is never sent to the backend.
+  userKey: string;
+}
+
 const notificationsApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
-    getNotifications: builder.query<NotificationsResponse, { page?: number }>({
+    getNotifications: builder.query<NotificationsResponse, NotificationsQueryArg>({
       query: ({ page = 1 }) => ({ url: "/notifications", params: { page } }),
       providesTags: ["Notifications"],
     }),
-    getUnreadNotificationCount: builder.query<UnreadCountResponse, void>({
+    getUnreadNotificationCount: builder.query<UnreadCountResponse, string>({
       query: () => "/notifications/unread-count",
       providesTags: ["Notifications"],
     }),
@@ -54,7 +60,7 @@ export const {
 } = notificationsApi;
 
 export const normalizeNotifications = (response?: NotificationsResponse): CustomerNotification[] =>
-  Array.isArray(response?.data) ? response.data : response?.data?.data ?? [];
+  response?.data?.data ?? [];
 
 export const getUnreadCount = (response?: UnreadCountResponse) => {
   if (typeof response?.data === "number") return response.data;

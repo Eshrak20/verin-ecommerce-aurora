@@ -17,15 +17,13 @@ export interface NotificationsResponse {
   success?: boolean;
   message?: string;
   data?: {
-    data?: CustomerNotification[];
+    data: CustomerNotification[];
     current_page?: number;
     last_page?: number;
     per_page?: number;
     total?: number;
     next_page_url?: string | null;
-  } | CustomerNotification[];
-  notifications?: CustomerNotification[];
-  unread_count?: number;
+  };
   meta?: { current_page?: number; last_page?: number; total?: number };
 }
 

@@ -25,32 +25,75 @@ const relativeTime = (date: string) => {
 
 const NotificationBell = () => {
   const isAuthenticated = useSelector((state: RootState) => state.auth.isAuthenticated);
+  const authUserId = useSelector((state: RootState) => state.auth.user?.id);
+  // The profile can briefly be authenticated before its id is hydrated. Do
+  // not skip the customer endpoints in that window; this key is cache-only
+  // and is never sent to the API.
+  const userKey = isAuthenticated
+    ? authUserId === undefined || authUserId === null ? "authenticated-customer" : String(authUserId)
+    : "";
   const menuRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [page, setPage] = useState(1);
   const [items, setItems] = useState<CustomerNotification[]>([]);
   const [online, setOnline] = useState(() => navigator.onLine);
   const { preferences, updatePreference, notificationsEnabled, permission, enableNotifications, disableNotifications, firebaseError } = useNotifications();
-  const { data: countData } = useGetUnreadNotificationCountQuery(undefined, { skip: !isAuthenticated, pollingInterval: 120000, refetchOnFocus: true, refetchOnReconnect: true, refetchOnMountOrArgChange: true });
-  const { data, error: notificationsError, isLoading, isFetching, isError, refetch } = useGetNotificationsQuery({ page }, { skip: !isAuthenticated, refetchOnFocus: true, refetchOnReconnect: true, refetchOnMountOrArgChange: true });
+  const { data: countData } = useGetUnreadNotificationCountQuery(userKey, { skip: !isAuthenticated || !userKey, pollingInterval: 120000, refetchOnFocus: true, refetchOnReconnect: true, refetchOnMountOrArgChange: true });
+  const { data, error: notificationsError, isLoading, isFetching, isError, refetch } = useGetNotificationsQuery({ page, userKey }, { skip: !isAuthenticated || !userKey, refetchOnFocus: true, refetchOnReconnect: true, refetchOnMountOrArgChange: true });
   const [markRead] = useMarkNotificationReadMutation();
   const [markAllRead, { isLoading: markingAll }] = useMarkAllNotificationsReadMutation();
   const notifications = useMemo(() => normalizeNotifications(data), [data]);
   const visibleNotifications = useMemo(
-    () => notifications.filter((notification) => !notification.action_url?.includes("/admin")),
+    () => notifications.filter((notification) => {
+      const actionUrl = notification.action_url ?? "";
+      let pathname: string;
+      try {
+        const target = new URL(actionUrl, window.location.origin);
+        if (target.origin !== window.location.origin) return false;
+        pathname = decodeURIComponent(target.pathname);
+      } catch {
+        return false;
+      }
+      return notification.title !== "System notification" &&
+        notification.category?.toLowerCase() === "order" &&
+        /^\/dashboard\/my-orders\/[^/]+\/?$/.test(pathname) &&
+        !/\/admin\b|open in admin panel/i.test(`${actionUrl} ${notification.body}`);
+    }),
     [notifications],
   );
   const lastPage = data?.data && !Array.isArray(data.data) ? data.data.last_page : data?.meta?.last_page;
   const unreadCount = getUnreadCount(countData);
+
+  useEffect(() => {
+    setPage(1);
+    setItems([]);
+  }, [userKey]);
   const errorStatus = typeof notificationsError === "object" && notificationsError !== null && "status" in notificationsError
     ? notificationsError.status
     : undefined;
   const errorMessage = errorStatus === 401
     ? "Your session has expired. Please sign in again."
     : errorStatus === 403 || errorStatus === 404
-      ? ""
+      ? `Notifications are currently unavailable (HTTP ${errorStatus}).`
       : "Unable to load customer notifications. Check your connection and try again.";
-  const notificationFeedIsEmpty = errorStatus === 403 || errorStatus === 404;
+
+  useEffect(() => {
+    if (errorStatus === 403) setItems([]);
+  }, [errorStatus]);
+
+  useEffect(() => {
+    if (!import.meta.env.DEV || !isAuthenticated) return;
+    console.info("[customer-notifications] render", {
+      authenticated: isAuthenticated,
+      userKey,
+      loading: isLoading,
+      fetching: isFetching,
+      requestError: notificationsError,
+      backendRecordCount: notifications.length,
+      visibleOrderCount: visibleNotifications.length,
+      unreadCount,
+    });
+  }, [isAuthenticated, isFetching, isLoading, notifications.length, notificationsError, unreadCount, userKey, visibleNotifications.length]);
 
   useEffect(() => {
     const onlineChange = () => setOnline(navigator.onLine);
@@ -78,8 +121,13 @@ const NotificationBell = () => {
     if (!notification.read_at) {
       try {
         await markRead(notification.id).unwrap();
-      } catch {
+      } catch (error) {
         // Do not update local read state or expose authorization details on 403/404.
+        const status = typeof error === "object" && error !== null && "status" in error ? error.status : undefined;
+        if (status === 404) {
+          setItems((current) => current.filter((item) => item.id !== notification.id));
+          void refetch();
+        }
       }
     }
     if (notification.action_url && !notification.action_url.includes("/admin")) {
@@ -90,8 +138,10 @@ const NotificationBell = () => {
   const markAll = async () => {
     try {
       await markAllRead().unwrap();
-    } catch {
-      // Keep the current state on 403/404 and avoid exposing backend details.
+      } catch (error) {
+        const status = typeof error === "object" && error !== null && "status" in error ? error.status : undefined;
+        if (status === 403) setItems([]);
+        // Clear unauthorized state without exposing backend details.
     }
   };
 
@@ -107,7 +157,7 @@ const NotificationBell = () => {
         {permission === "denied" && <div className="m-3 rounded-lg bg-destructive/10 p-3 text-xs text-destructive">Browser notifications are blocked. Enable them in browser settings.</div>}
         {permission === "unsupported" && <div className="m-3 rounded-lg bg-muted p-3 text-xs text-muted-foreground">Push notifications are not supported in this browser.</div>}
         {firebaseError && <div className="m-3 rounded-lg bg-destructive/10 p-3 text-xs text-destructive">Push setup failed. You can retry from the notification settings.</div>}
-        {isError && !items.length && !notificationFeedIsEmpty ? <div className="flex flex-col items-center gap-3 p-6 text-center text-xs text-destructive"><span>{errorMessage}</span><button type="button" onClick={() => void refetch()} disabled={isFetching} className="rounded-md border border-border px-3 py-1.5 font-semibold text-foreground disabled:opacity-50">{isFetching ? "Retrying..." : "Retry"}</button></div> : isLoading && page === 1 ? <div className="flex justify-center p-8"><Loader2 className="size-5 animate-spin" /></div> : items.length === 0 || notificationFeedIsEmpty ? <div className="p-8 text-center text-sm text-muted-foreground">No notifications yet.</div> : <>{items.map((notification) => <button key={notification.id} type="button" onClick={() => void markOne(notification)} className={`flex w-full gap-3 border-b border-border/60 px-4 py-3 text-left transition-colors hover:bg-muted/60 ${notification.read_at ? "bg-card" : "bg-primary/5"}`}><span className={`mt-1 size-2 shrink-0 rounded-full ${notification.read_at ? "bg-transparent" : "bg-primary"}`} /><span className="min-w-0 flex-1"><span className="flex items-center justify-between gap-2"><strong className="truncate text-sm">{notification.title}</strong><time className="shrink-0 text-[10px] text-muted-foreground">{relativeTime(notification.created_at)}</time></span><span className="mt-1 block text-xs text-muted-foreground">{notification.body}</span></span>{notification.read_at && <Check className="mt-1 size-3.5 text-muted-foreground" />}</button>)}{lastPage && page < lastPage && <button type="button" disabled={isFetching} onClick={() => setPage((value) => value + 1)} className="flex w-full items-center justify-center gap-2 p-3 text-xs font-semibold text-primary">{isFetching && <Loader2 className="size-3 animate-spin" />}Load more</button>}</>}
+        {isError ? <div className="flex flex-col items-center gap-3 p-6 text-center text-xs text-muted-foreground"><span>{errorMessage}</span><button type="button" onClick={() => void refetch()} disabled={isFetching} className="rounded-md border border-border px-3 py-1.5 font-semibold text-foreground disabled:opacity-50">{isFetching ? "Retrying..." : "Retry"}</button></div> : isLoading && page === 1 ? <div className="flex justify-center p-8"><Loader2 className="size-5 animate-spin" /></div> : items.length === 0 ? <div className="p-8 text-center text-sm text-muted-foreground">No notifications yet.</div> : <>{items.map((notification) => <button key={notification.id} type="button" onClick={() => void markOne(notification)} className={`flex w-full gap-3 border-b border-border/60 px-4 py-3 text-left transition-colors hover:bg-muted/60 ${notification.read_at ? "bg-card" : "bg-primary/5"}`}><span className={`mt-1 size-2 shrink-0 rounded-full ${notification.read_at ? "bg-transparent" : "bg-primary"}`} /><span className="min-w-0 flex-1"><span className="flex items-center justify-between gap-2"><strong className="truncate text-sm">{notification.title}</strong><time className="shrink-0 text-[10px] text-muted-foreground">{relativeTime(notification.created_at)}</time></span><span className="mt-1 block text-xs text-muted-foreground">{notification.body}</span></span>{notification.read_at && <Check className="mt-1 size-3.5 text-muted-foreground" />}</button>)}{lastPage && page < lastPage && <button type="button" disabled={isFetching} onClick={() => setPage((value) => value + 1)} className="flex w-full items-center justify-center gap-2 p-3 text-xs font-semibold text-primary">{isFetching && <Loader2 className="size-3 animate-spin" />}Load more</button>}</>}
       </div>
       <div className="border-t border-border bg-muted/20 px-4 py-3"><div className="mb-2 flex items-center gap-2 text-xs font-semibold"><Settings2 className="size-3.5" /> Notification preferences</div><div className="grid grid-cols-3 gap-2 text-[10px]"><label className="flex items-center gap-1"><input type="checkbox" checked={preferences.order} onChange={(event) => updatePreference("order", event.target.checked)} /> Orders</label><label className="flex items-center gap-1"><input type="checkbox" checked={preferences.promotion} onChange={(event) => updatePreference("promotion", event.target.checked)} /> Offers</label><label className="flex items-center gap-1"><input type="checkbox" checked={preferences.inventory} onChange={(event) => updatePreference("inventory", event.target.checked)} /> Stock</label></div><button type="button" onClick={() => notificationsEnabled ? void disableNotifications() : void enableNotifications()} className="mt-2 text-[11px] font-semibold text-primary">{notificationsEnabled ? "Disable browser notifications" : "Enable browser notifications"}</button></div>
     </div>}

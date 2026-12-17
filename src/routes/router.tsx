@@ -8,6 +8,7 @@ import Login from "@/pages/authentication/Login";
 import Register from "@/pages/authentication/Register";
 import ResetPassword from "@/pages/authentication/ResetPassword";
 import VerifyOtp from "@/pages/authentication/VerifyOtp";
+import GoogleAuthCallback from "@/pages/authentication/GoogleAuthCallback";
 import DashboardHome from "@/pages/dashboard/DashboardHome";
 import MyCart from "@/pages/dashboard/MyCart";
 import MyOrders from "@/pages/dashboard/MyOrders";
@@ -26,6 +27,10 @@ import ProtectedRoute from "./ProtectedRoute";
 import PublicOnlyRoute from "./PublicOnlyRoute";
 
 export const router = createBrowserRouter([
+  {
+    path: "auth/google/callback",
+    Component: GoogleAuthCallback,
+  },
   {
     path: "/",
     Component: MainLayout,

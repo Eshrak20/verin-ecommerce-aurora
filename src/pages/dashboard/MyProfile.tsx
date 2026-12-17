@@ -1,4 +1,5 @@
 import { ChangePasswordDialog } from "@/components/modals/ChangePasswordModal";
+import { SetPasswordDialog } from "@/components/modals/SetPasswordDialog";
 import { EditProfileDialog } from "@/components/modals/EditProfileModal";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -87,7 +88,7 @@ const MyProfile = () => {
             <Edit className="mr-2 h-4 w-4" />
             Edit Profile
           </Button>
-          <ChangePasswordDialog />
+          {user.has_password === false ? <SetPasswordDialog /> : <ChangePasswordDialog />}
         </div>
       </div>
 

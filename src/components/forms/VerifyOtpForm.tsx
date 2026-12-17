@@ -1,4 +1,3 @@
-import { setAuthCookies } from "@/lib/authCookie";
 import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -8,7 +7,8 @@ import {
   InputOTPSlot,
 } from "@/components/ui/input-otp";
 import { formatTime } from "@/lib/utils";
-import { useResendOtpMutation, useVerifyOtpMutation } from "@/redux/api";
+import { setAuthCookies } from "@/lib/authCookie";
+import { authApi, useResendOtpMutation, useVerifyOtpMutation } from "@/redux/api";
 import { useAppDispatch } from "@/redux/hooks";
 import { setCredentials } from "@/redux/slices/auth.slice";
 import { verifyOtpSchema } from "@/validations";
@@ -17,7 +17,7 @@ import { Clock3, Loader2, ShieldCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { useLocation, useNavigate } from "react-router";
-import { toast } from "sonner";
+import { showToast } from "@/lib/notifications";
 import { z } from "zod";
 
 type VerifyOtpFormValues = z.infer<typeof verifyOtpSchema>;
@@ -124,16 +124,21 @@ const VerifyOtpForm = () => {
         sessionStorage.removeItem(expiryKey);
       }
 
-      setAuthCookies(response.data.token, "Bearer");
+      if (response.data.token) setAuthCookies(response.data.token, "Bearer");
+
+      const profile = await dispatch(
+        authApi.endpoints.getMyProfile.initiate(undefined, {
+          subscribe: false,
+          forceRefetch: true,
+        }),
+      ).unwrap();
       dispatch(
         setCredentials({
-          user: response.data.user,
-          token: response.data.token,
-          tokenType: "Bearer",
+          user: profile.data.user,
         }),
       );
 
-      toast.success(response.message || "Email verified successfully!");
+      showToast.success(response.message || "Email verified successfully!");
 
       const returnTo =
         returnState?.from?.startsWith("/") &&
@@ -151,7 +156,7 @@ const VerifyOtpForm = () => {
     } catch (error) {
       console.error("OTP verification failed:", error);
 
-      toast.error(
+      showToast.error(
         "OTP verification failed. Please check your details and try again.",
       );
     }
@@ -168,7 +173,7 @@ const VerifyOtpForm = () => {
         purpose: "email_verification",
       }).unwrap();
 
-      toast.success(response.message || "A new OTP has been sent!");
+      showToast.success(response.message || "A new OTP has been sent!");
 
       const expiry = Date.now() + OTP_EXPIRY_SECONDS * 1000;
       const nextExpiryKey = getOtpExpiryKey(email);
@@ -180,7 +185,7 @@ const VerifyOtpForm = () => {
     } catch (error) {
       console.error("Resending OTP failed:", error);
 
-      toast.error("Failed to resend OTP. Please try again.");
+      showToast.error("Failed to resend OTP. Please try again.");
     }
   };
 

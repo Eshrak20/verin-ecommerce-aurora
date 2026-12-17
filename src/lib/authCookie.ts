@@ -8,10 +8,7 @@ const cookieOptions = [
   ...(window.location.protocol === "https:" ? ["Secure"] : []),
 ].join("; ");
 
-export const setAuthCookies = (
-  token: string,
-  tokenType: string,
-) => {
+export const setAuthCookies = (token: string, tokenType = "Bearer") => {
   document.cookie = `${TOKEN_COOKIE}=${encodeURIComponent(token)}; ${cookieOptions}`;
   document.cookie = `${TOKEN_TYPE_COOKIE}=${encodeURIComponent(tokenType)}; ${cookieOptions}`;
 };

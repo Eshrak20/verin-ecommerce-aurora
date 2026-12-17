@@ -1,31 +1,104 @@
+import { showToast } from "@/lib/notifications";
 import { getAuthToken, getAuthTokenType } from "@/lib/authCookie";
-import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
+import { logout } from "@/redux/slices/auth.slice";
+import {
+  createApi,
+  fetchBaseQuery,
+  type BaseQueryApi,
+  type FetchArgs,
+} from "@reduxjs/toolkit/query/react";
 
-const API_BASE_URL = import.meta.env.VITE_BACKEND_BASE_URL;
-const API_TOKEN = import.meta.env.VITE_BACKEND_API_TOKEN;
+const API_BASE_URL = import.meta.env.VITE_BACKEND_BASE_URL as string;
+const API_TOKEN = import.meta.env.VITE_API_TOKEN as string | undefined;
+const rawBaseQuery = fetchBaseQuery({
+  baseUrl: API_BASE_URL,
+  // The API authenticates with api_token + bearer credentials. Do not send the
+  // Laravel web-session cookie cross-origin; that makes Laravel apply its web
+  // CSRF middleware to API mutations and return a misleading 419 response.
+  prepareHeaders: (headers) => {
+    headers.set("Accept", "application/json");
+    if (API_TOKEN) headers.set("api_token", API_TOKEN);
+
+    const authToken = getAuthToken();
+    if (authToken) {
+      headers.set("Authorization", `${getAuthTokenType() || "Bearer"} ${authToken}`);
+    }
+
+    return headers;
+  },
+});
+
+const getRequestDetails = (args: string | FetchArgs) => {
+  if (typeof args === "string") return { url: args, method: "GET" };
+  return {
+    url: args.url,
+    method: (args.method ?? "GET").toUpperCase(),
+  };
+};
+
+const isAuthEndpoint = (url: string) =>
+  url.includes("/auth/login") ||
+  url.includes("/auth/signup") ||
+  url.includes("/auth/verify-otp") ||
+  url.includes("/auth/resend-otp") ||
+  url.includes("/auth/forgot-password") ||
+  url.includes("/auth/reset-password") ||
+  url.includes("/auth/logout");
+
+const isProtectedEndpoint = (url: string) =>
+  url.includes("/auth/myprofile") ||
+  url.includes("/auth/update-profile") ||
+  url.includes("/auth/change-password") ||
+  url.includes("/auth/set-password") ||
+  url.startsWith("/cart") ||
+  url.startsWith("/orders") ||
+  url.startsWith("/wishlist") ||
+  url.includes("/wishlist") ||
+  (url.includes("/reviews") && !url.endsWith("/reviews"));
+
+const isAuthPage = () =>
+  [
+    "/login",
+    "/register",
+    "/forgot-password",
+    "/reset-password",
+    "/register/verify-otp",
+    "/auth/google/callback",
+  ].some((path) => window.location.pathname.startsWith(path));
+
+const handleUnauthorized = (
+  api: BaseQueryApi,
+  args: string | FetchArgs,
+) => {
+  const state = api.getState() as { auth?: { isAuthenticated?: boolean } };
+  const authenticated = Boolean(state.auth?.isAuthenticated);
+
+  if (!authenticated) return;
+
+  api.dispatch(logout());
+
+  if (
+    isProtectedEndpoint(getRequestDetails(args).url) &&
+    !isAuthEndpoint(getRequestDetails(args).url) &&
+    !isAuthPage()
+  ) {
+    window.location.assign("/login");
+  }
+};
 
 export const baseApi = createApi({
   reducerPath: "baseApi",
-  baseQuery: fetchBaseQuery({
-    baseUrl: API_BASE_URL,
+  baseQuery: async (args, api, extraOptions) => {
+    let result = await rawBaseQuery(args, api, extraOptions);
 
-    prepareHeaders: (headers) => {
-      // Existing backend API token
-      headers.set("api_token", API_TOKEN);
+    if (result.error?.status === 419) {
+      showToast.error("Your session has expired. Please log in again.");
+    }
 
-      // User authentication token
-      const token = getAuthToken();
-      const tokenType = getAuthTokenType() || "Bearer";
+    if (result.error?.status === 401) handleUnauthorized(api, args);
 
-      if (token) {
-        headers.set("Authorization", `${tokenType} ${token}`);
-      }
-
-      headers.set("Accept", "application/json");
-
-      return headers;
-    },
-  }),
+    return result;
+  },
   tagTypes: [
     "HomeApi",
     "NavCatApi",
@@ -36,7 +109,7 @@ export const baseApi = createApi({
     "ProductsFilterApi",
     "Profile",
     "Cart",
-    "Orders"
+    "Orders",
   ],
   endpoints: () => ({}),
 });

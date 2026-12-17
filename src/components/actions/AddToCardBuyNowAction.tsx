@@ -29,7 +29,7 @@ export const AddToCardBuyNowAction: React.FC<AddToCardBuyNowActionProps> = ({
   const navigate = useNavigate();
   const [addToCart] = useAddToCartMutation();
   const [pendingAction, setPendingAction] = useState<"cart" | "buy" | null>(null);
-  const token = useAppSelector((state) => state.auth.token);
+  const isAuthenticated = useAppSelector((state) => state.auth.isAuthenticated);
   const adding = useRef(false);
   const variantId = variant?.id;
 
@@ -40,19 +40,19 @@ export const AddToCardBuyNowAction: React.FC<AddToCardBuyNowActionProps> = ({
       validateQuantity(variant, quantity);
       const item = { variant_id: variantId, quantity, slug };
 
-      if (type === "buy" && !token) {
+      if (type === "buy" && !isAuthenticated) {
         navigate("/checkout", { state: { source: "buy-now", item } });
         return;
       }
 
       adding.current = true;
       setPendingAction(type);
-      if (token) {
+      if (isAuthenticated) {
         await waitForCartSync();
-        if (store.getState().auth.token !== token) return;
+        if (!store.getState().auth.isAuthenticated) return;
         const response = await addToCart({ variant_id: variantId, quantity }).unwrap();
         if (!response.success) throw new Error(response.message);
-        if (store.getState().auth.token !== token) return;
+        if (!store.getState().auth.isAuthenticated) return;
 
         if (type === "buy") {
           const cartItem = response.data.items.find((entry) =>

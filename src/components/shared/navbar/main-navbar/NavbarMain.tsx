@@ -1,10 +1,9 @@
-import LoginPromptModal from "@/components/modals/LoginPromptModal";
 import { useWishlist } from "@/hooks/useWishlist";
-import { removeAuthCookies } from "@/lib/authCookie";
+import { showToast } from "@/lib/notifications";
 import { getApiErrorMessage } from "@/lib/getApiErrorMessage";
 import { baseApi, useGetMyProfileQuery, useLogoutMutation } from "@/redux/api";
 import { useCart } from "@/hooks/useCart";
-import { logout, setCredentials } from "@/redux/slices/auth.slice";
+import { logout } from "@/redux/slices/auth.slice";
 import type { RootState } from "@/redux/store";
 import { Heart, LogOut, Menu, PackageCheck, Settings, ShoppingBag, Truck, User, X } from "lucide-react";
 import {
@@ -15,8 +14,7 @@ import {
   type FormEvent,
 } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import { Link, useNavigate } from "react-router";
-import { toast } from "sonner";
+import { Link, useLocation, useNavigate } from "react-router";
 import Logo from "../../Logo";
 import NavSearchbar from "./NavSearchbar";
 
@@ -35,16 +33,15 @@ const NavbarMain = ({
 }: NavbarMainProps) => {
   const dispatch = useDispatch();
   const navigate = useNavigate();
+  const location = useLocation();
   const profileMenuRef = useRef<HTMLDivElement>(null);
   const profileButtonRef = useRef<HTMLButtonElement>(null);
 
   const isAuthenticated = useSelector(
     (state: RootState) => state.auth.isAuthenticated,
   );
-  const authToken = useSelector((state: RootState) => state.auth.token);
   const authUser = useSelector((state: RootState) => state.auth.user);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
-  const [isLoginPromptOpen, setIsLoginPromptOpen] = useState(false);
 
   const { count: cartItemCount } = useCart();
 
@@ -54,19 +51,7 @@ const NavbarMain = ({
   const { data: profileResponse } = useGetMyProfileQuery(undefined, {
     skip: !isAuthenticated,
   });
-  const userData = profileResponse?.data?.user;
-
-  useEffect(() => {
-    if (authToken && userData && !authUser) {
-      dispatch(
-        setCredentials({
-          user: userData,
-          token: authToken,
-          tokenType: "Bearer",
-        }),
-      );
-    }
-  }, [authToken, authUser, dispatch, userData]);
+  const userData = profileResponse?.data?.user ?? authUser;
 
   const [logoutMutation, { isLoading: isLoggingOut }] =
     useLogoutMutation();
@@ -74,16 +59,18 @@ const NavbarMain = ({
   const handleLogout = async () => {
     try {
       await logoutMutation().unwrap();
-      toast.success("Logged out successfully");
+      showToast.success("Logged out successfully");
     } catch (error) {
-      toast.error(
+      showToast.warning(
         getApiErrorMessage(error, "Logout API request failed."),
       );
     } finally {
-      removeAuthCookies();
       dispatch(logout());
       dispatch(baseApi.util.resetApiState());
-      navigate("/login", { replace: true });
+      setIsProfileMenuOpen(false);
+      if (location.pathname.startsWith("/dashboard")) {
+        navigate("/", { replace: true });
+      }
     }
   };
 
@@ -231,20 +218,15 @@ const NavbarMain = ({
                     </span>
                   </button>
                 ) : (
-                  <button
-                    type="button"
-                    onClick={() => setIsLoginPromptOpen(true)}
-                    aria-label="Profile"
-                    aria-haspopup="dialog"
+                  <Link
+                    to="/login"
+                    aria-label="Login"
                     className="group flex size-8.25 items-center justify-center rounded-full border border-button-primary bg-button-primary text-button-primary-foreground shadow-sm shadow-button-primary/10 transition-all hover:-translate-y-0.5 hover:border-primary hover:bg-primary hover:shadow-md sm:size-8.5 sm:w-auto sm:gap-1 sm:pl-1.5 sm:pr-2.5 md:h-9 md:gap-1.5">
-                    <User
-                      className="size-4 transition-transform duration-300 ease-out group-hover:-translate-y-0.5 group-hover:scale-110 sm:size-3.75 md:size-4"
-                      strokeWidth={1.8}
-                    />
+                    <User className="size-4" strokeWidth={1.8} />
                     <span className="hidden text-xs font-medium leading-tight sm:inline">
-                      Profile
+                      Login
                     </span>
-                  </button>
+                  </Link>
                 )}
 
                 {isAuthenticated && (
@@ -328,10 +310,6 @@ const NavbarMain = ({
           </div>
         </div>
       </div>
-      <LoginPromptModal
-        isOpen={isLoginPromptOpen}
-        onOpenChange={setIsLoginPromptOpen}
-      />
     </>
   );
 };

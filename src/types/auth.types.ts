@@ -46,6 +46,7 @@ export interface VerifyOtpUser {
   email: string;
   email_verified_at: string | null;
   is_active: boolean | null;
+  has_password?: boolean;
   profile: VerifyOtpProfile;
 }
 
@@ -56,7 +57,7 @@ export interface VerifyOtpResponse {
   data: {
     verified: boolean;
     user: VerifyOtpUser;
-    token: string;
+    token?: string;
   };
 }
 
@@ -83,7 +84,7 @@ export interface LoginResponse {
   code: number;
   data: {
     user: VerifyOtpUser;
-    token: string;
+    token?: string;
   };
 }
 
@@ -121,7 +122,12 @@ export interface ResetPasswordRequest {
 
 export type ResetPasswordResponse = LogoutResponse;
 
+export interface SetPasswordRequest {
+  password: string;
+  password_confirmation: string;
+}
 
+export type SetPasswordResponse = LogoutResponse;
 
 // change password types
 export interface ChangePasswordRequest {

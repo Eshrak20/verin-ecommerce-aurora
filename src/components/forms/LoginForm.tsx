@@ -1,10 +1,11 @@
 import { Button } from "@/components/ui/button";
+import GoogleAuthButton from "@/components/auth/GoogleAuthButton";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useSettings } from "@/hooks/useSettings";
 import { setAuthCookies } from "@/lib/authCookie";
 import { stripParagraphTags } from "@/lib/utils";
-import { useLoginMutation } from "@/redux/api";
+import { authApi, useLoginMutation } from "@/redux/api";
 import { setCredentials } from "@/redux/slices/auth.slice";
 import type { AppDispatch } from "@/redux/store";
 import { loginSchema } from "@/validations";
@@ -15,7 +16,7 @@ import { useForm } from "react-hook-form";
 import { useDispatch } from "react-redux";
 import { Link, useLocation, useNavigate } from "react-router";
 
-import { toast } from "sonner";
+import { showToast } from "@/lib/notifications";
 import { z } from "zod";
 
 type LoginFormValues = z.infer<typeof loginSchema>;
@@ -54,30 +55,31 @@ export const LoginForm = () => {
     try {
       const response = await loginUser(data).unwrap();
 
-      console.log("Login response:", response);
+      if (response.data.token) setAuthCookies(response.data.token, "Bearer");
 
-      setAuthCookies(response.data.token, "Bearer");
+      const profile = await dispatch(
+        authApi.endpoints.getMyProfile.initiate(undefined, {
+          subscribe: false,
+          forceRefetch: true,
+        }),
+      ).unwrap();
 
       dispatch(
         setCredentials({
-          user: response.data.user,
-          token: response.data.token,
-          tokenType: "Bearer",
+          user: profile.data.user,
         }),
       );
 
-      toast.success(response.message || "Welcome back!");
+      showToast.success(response.message || "Welcome back!");
 
-      console.log("Navigating to dashboard...");
       navigate(
         redirectTo,
         shouldReopenReview
           ? { replace: true, state: { openReview: true } }
           : { replace: true },
       );
-    } catch (error) {
-      console.error("Login error:", error);
-      toast.error("Login failed. Please check your email and password.");
+    } catch {
+      showToast.error("Login failed. Please check your email and password.");
     }
   };
 
@@ -178,6 +180,13 @@ export const LoginForm = () => {
           )}
         </Button>
       </form>
+
+      <div className="relative py-1">
+        <div className="border-t border-border" />
+        <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 bg-card px-3 text-xs text-muted-foreground">or</span>
+      </div>
+
+      <GoogleAuthButton />
 
       <p className="text-center text-sm text-muted-foreground">
         New to {companyName}?{" "}

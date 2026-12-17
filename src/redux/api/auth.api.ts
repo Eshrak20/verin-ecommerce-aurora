@@ -12,9 +12,12 @@ import type {
   ResendOtpResponse,
   ResetPasswordRequest,
   ResetPasswordResponse,
+  SetPasswordRequest,
+  SetPasswordResponse,
   VerifyOtpRequest,
   VerifyOtpResponse,
 } from "@/types";
+import { removeAuthCookies } from "@/lib/authCookie";
 import { baseApi } from "./base.api";
 
 export const authApi = baseApi.injectEndpoints({
@@ -56,6 +59,13 @@ export const authApi = baseApi.injectEndpoints({
         url: "/auth/logout",
         method: "POST",
       }),
+      async onQueryStarted(_, { queryFulfilled }) {
+        try {
+          await queryFulfilled;
+        } finally {
+          removeAuthCookies();
+        }
+      },
     }),
 
     forgotPassword: builder.mutation<ForgotPasswordResponse, { email: string }>(
@@ -104,6 +114,15 @@ export const authApi = baseApi.injectEndpoints({
       }),
     }),
 
+    setPassword: builder.mutation<SetPasswordResponse, SetPasswordRequest>({
+      query: (body) => ({
+        url: "/auth/set-password",
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: ["Profile"],
+    }),
+
   }),
 });
 
@@ -118,4 +137,5 @@ export const {
   useGetMyProfileQuery,
   useUpdateProfileMutation,
   useChangePasswordMutation,
+  useSetPasswordMutation,
 } = authApi;

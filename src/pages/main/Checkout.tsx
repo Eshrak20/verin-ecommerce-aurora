@@ -35,7 +35,7 @@ export const Checkout = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const dispatch = useAppDispatch();
-  const token = useAppSelector((state) => state.auth.token);
+  const authenticatedUserId = useAppSelector((state) => state.auth.user?.id);
   const { isAuthenticated, cartData, guestItems, query } = useCart();
   const source = location.state?.source;
   const accountCheckout = source === "account-cart" && isAuthenticated;
@@ -182,7 +182,7 @@ export const Checkout = () => {
         ));
       }
 
-      if (store.getState().auth.token !== token) throw new Error("Your session changed. Reopen checkout and try again.");
+      if (store.getState().auth.user?.id !== authenticatedUserId) throw new Error("Your session changed. Reopen checkout and try again.");
       const response = await createOrder(payload).unwrap();
       if (!response.success) throw new Error(response.message);
       setConfirmation(response.data);

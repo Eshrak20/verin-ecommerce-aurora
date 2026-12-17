@@ -19,8 +19,8 @@ const Error = () => {
   const statusCode = isRouteError ? routeError.status : routeError ? 500 : 404;
   const isNotFound = statusCode === 404;
   const pageTitle = isNotFound
-    ? "Page not found | iLabs360"
-    : "Something went wrong | iLabs360";
+    ? "Page not found | veringroup"
+    : "Something went wrong | veringroup";
   const robotsDirective = isNotFound ? "noindex, follow" : "noindex, nofollow";
   const requestedUrl = `${location.pathname}${location.search}`;
   const errorSummary = isRouteError

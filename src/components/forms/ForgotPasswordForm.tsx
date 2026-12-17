@@ -8,7 +8,7 @@ import { ArrowLeft, Loader2, MailCheck } from "lucide-react";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { Link, useLocation, useNavigate } from "react-router";
-import { toast } from "sonner";
+import { showToast } from "@/lib/notifications";
 import { z } from "zod";
 
 type ForgotPasswordFormValues = z.infer<typeof forgotPasswordSchema>;
@@ -45,7 +45,7 @@ export const ForgotPasswordForm = () => {
       console.log("Forgot password request successful:", respose);
     } catch (error) {
       console.error("Forgot password request failed:", error);
-      toast.error("Failed to send a verification code. Please try again.");
+      showToast.error("Failed to send a verification code. Please try again.");
     }
   };
 

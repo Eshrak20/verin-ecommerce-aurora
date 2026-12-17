@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import GoogleAuthButton from "@/components/auth/GoogleAuthButton";
 import {
   Field,
   FieldError,
@@ -14,7 +15,7 @@ import { ArrowRight, Eye, EyeOff, Loader2 } from "lucide-react";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { Link, useLocation, useNavigate } from "react-router";
-import { toast } from "sonner";
+import { showToast } from "@/lib/notifications";
 import { z } from "zod";
 
 type RegisterFormValues = z.infer<typeof registerSchema>;
@@ -49,7 +50,7 @@ export const RegisterForm = () => {
     try {
       const response = await registerUser(data).unwrap();
 
-      toast.success(response.message || "Registration successful!");
+      showToast.success(response.message || "Registration successful!");
 
       navigate("/register/verify-otp", {
         state: {
@@ -58,10 +59,8 @@ export const RegisterForm = () => {
         },
       }
       );
-    } catch (error) {
-      console.error("Registration failed:", error);
-
-      toast.error("Registration failed. Please try again.");
+    } catch {
+      showToast.error("Registration failed. Please try again.");
     }
   };
 
@@ -216,6 +215,13 @@ export const RegisterForm = () => {
           )}
         </Button>
       </form>
+
+      <div className="relative py-1">
+        <div className="border-t border-border" />
+        <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 bg-card px-3 text-xs text-muted-foreground">or</span>
+      </div>
+
+      <GoogleAuthButton />
 
       <p className="text-center text-sm text-muted-foreground">
         Already have an account with {companyName}?{" "}

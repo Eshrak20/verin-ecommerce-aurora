@@ -15,7 +15,7 @@ const isUnauthorizedError = (
 const ProtectedRoute = () => {
   const location = useLocation();
 
-  const { token, isAuthenticated } = useSelector(
+  const { isAuthenticated, isInitialized } = useSelector(
     (state: RootState) => state.auth,
   );
 
@@ -24,12 +24,14 @@ const ProtectedRoute = () => {
     isError,
     error,
   } = useGetMyProfileQuery(undefined, {
-    skip: !token || !isAuthenticated,
+    skip: !isInitialized || !isAuthenticated,
   });
 
   const currentPath = `${location.pathname}${location.search}`;
 
-  if (!token || !isAuthenticated) {
+  if (!isInitialized) return null;
+
+  if (!isAuthenticated) {
     return (
       <Navigate
         to="/login"
@@ -40,8 +42,6 @@ const ProtectedRoute = () => {
   }
 
   if (isError && !profileData && isUnauthorizedError(error)) {
-    console.error("Profile/session validation failed:", error);
-
     return (
       <Navigate
         to="/login"

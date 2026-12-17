@@ -24,7 +24,7 @@ import {
 import { useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { Link, useLocation, useNavigate } from "react-router";
-import { toast } from "sonner";
+import { showToast } from "@/lib/notifications";
 import { z } from "zod";
 
 
@@ -75,7 +75,7 @@ const ResetPasswordForm = () => {
                 password_confirmation: data.password_confirmation,
             }).unwrap();
 
-            toast.success(
+          showToast.success(
                 response.message || "Your password has been reset successfully.",
             );
 
@@ -83,7 +83,7 @@ const ResetPasswordForm = () => {
         } catch (error) {
             console.error("Password reset failed:", error);
 
-            toast.error(
+          showToast.error(
                 "Failed to reset your password. Check your OTP and try again.",
             );
         }

@@ -1,5 +1,5 @@
-import { showToast } from "@/lib/notifications";
 import { getAuthToken, getAuthTokenType } from "@/lib/authCookie";
+import { showToast } from "@/lib/notifications";
 import { logout } from "@/redux/slices/auth.slice";
 import {
   createApi,
@@ -91,7 +91,14 @@ const handleUnauthorized = (
 export const baseApi = createApi({
   reducerPath: "baseApi",
   baseQuery: async (args, api, extraOptions) => {
-    let result = await rawBaseQuery(args, api, extraOptions);
+    const result = await rawBaseQuery(args, api, extraOptions);
+
+    const getErrorDetail = (error: unknown) => {
+      if (!error || typeof error !== "object") return undefined;
+      if ("data" in error) return (error as { data?: unknown }).data;
+      if ("error" in error) return (error as { error?: unknown }).error;
+      return undefined;
+    };
 
     const requestUrl = getRequestDetails(args).url;
     if (import.meta.env.DEV && requestUrl.startsWith("/notifications")) {
@@ -108,7 +115,7 @@ export const baseApi = createApi({
         status: result.error?.status ?? "success",
         recordCount: records?.length,
         unreadCount,
-        error: result.error?.data ?? result.error?.error,
+        error: getErrorDetail(result.error),
       });
     }
 
